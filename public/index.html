@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Найзуудын тоглоом</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--tx:#1d1b2e;--mu:#6b6880;--ac:#6c4cf1;--ok:#1f9d6b;--bad:#d94b5b;--bd:#e3e0f0}
+@media (prefers-color-scheme:dark){:root{--bg:#15131f;--card:#201d2e;--tx:#efedf8;--mu:#a09cb8;--ac:#8d73ff;--bd:#343048;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0}h2{font-size:19px;margin:16px 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:10px 0}
+input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;margin:4px 0}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer;margin:4px 4px 4px 0}
+button.s{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--bd);border-radius:12px;padding:8px 12px;background:var(--card)}
+.chip.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.chip.off{opacity:.45;text-decoration:line-through}
+.chip small{display:block;color:var(--mu)}
+.mu{color:var(--mu);font-size:14px}.big{font-size:20px;font-weight:700}.err{color:var(--bad)}
+.fact{padding:6px 0;border-bottom:1px solid var(--bd)}
+.pick{display:block;width:100%;text-align:left}.pick.me{background:var(--ok)}
+</style>
+</head>
+<body>
+<main><h1>🎲 Найзуудын тоглоом</h1><div id="app"></div></main>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let ws,S=null,err="",saved={};
+try{saved=JSON.parse(localStorage.getItem("pg")||"{}")}catch(e){}
+if(!saved.pid)saved.pid="u"+Math.random().toString(36).slice(2,12);
+const store=()=>{try{localStorage.setItem("pg",JSON.stringify(saved))}catch(e){}};
+const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+
+function connect(create){
+  ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host);
+  ws.onopen=()=>send({t:"join",room:saved.room,name:saved.name,pid:saved.pid,create});
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.t==="state"){S=m.s;err=""}
+    else if(m.t==="err"){err=m.e;if(!S){saved.room="";}}
+    else if(m.t==="joined"){saved.room=m.code;store()}
+    render()};
+  ws.onclose=()=>{if(S){setTimeout(()=>connect(false),1500)}};
+}
+function join(create){
+  saved.name=$("nm").value.trim();
+  let c=$("cd").value.trim().toUpperCase();
+  if(create&&!c)c=Math.random().toString(36).slice(2,6).toUpperCase();
+  if(!saved.name||!c){err="Нэр болон өрөөний кодоо бичнэ үү";return render()}
+  saved.room=c;store();connect(create);
+}
+const TT={who:"Би хэн бэ?",where:"Би хаана вэ?",what:"Би юу вэ?",mix:"Би хэн/хаана/юу вэ?"};
+const P=id=>S.players.find(p=>p.id===id)||{name:"?"};
+const isHost=()=>S.host===S.me;
+const chip=(p,extra,cls)=>`<div class="chip ${cls||""}">${esc(p.name)}${p.id===S.host?" 👑":""}${p.online?"":" 💤"}${extra?`<small>${extra}</small>`:""}</div>`;
+
+function render(){
+  const a=document.activeElement,fid=a&&a.id,fv=a&&a.value,ss=a&&a.selectionStart;
+  const keep={};["fact","custom","nm","cd","cat"].forEach(k=>{if($(k))keep[k]=$(k).value});
+  $("app").innerHTML=view();
+  for(const k in keep)if($(k))$(k).value=keep[k];
+  if(fid&&$(fid)){const e=$(fid);e.focus();try{e.setSelectionRange(ss,ss)}catch(x){}}
+}
+function view(){
+  const E=err?`<p class="err">${esc(err)}</p>`:"";
+  if(!S)return `<div class="card"><input id="nm" placeholder="Таны нэр" value="${esc(saved.name||"")}" maxlength="20"><input id="cd" placeholder="Өрөөний код (шинээр үүсгэхэд хоосон орхино)" maxlength="8"><button onclick="join(true)">Өрөө үүсгэх</button><button class="s" onclick="join(false)">Өрөөнд орох</button>${E}</div><p class="mu">Нэг өрөөнд олон тоглогч орно. Кодоо найзууддаа Discord-оор илгээгээрэй.</p>`;
+  let h=`<p class="mu">Өрөө: <b class="big">${esc(S.code)}</b> · ${S.players.length} тоглогч</p>${E}`;
+  if(S.phase==="lobby"){
+    h+=`<div class="card"><h2>Лобби</h2><div class="row">${S.players.map(p=>chip(p)).join("")}</div></div>`;
+    if(isHost())h+=`<div class="card"><h2>Тоглоом сонгох</h2><b>1. Би хэн бэ? / хаана вэ? / юу вэ?</b><p class="mu">Хүн бүр өөрийнхөө карт юу гэдгийг мэдэхгүй, бусдад харагдана. Ээлжлэн тийм/үгүй асуулт асууж таана.</p><select id="cat"><option value="who">Би хэн бэ? (алдартан, дүрүүд)</option><option value="where">Би хаана вэ? (газар, хот)</option><option value="what">Би юу вэ? (юмс, амьтад)</option><option value="mix">Холимог</option></select><textarea id="custom" rows="3" placeholder="Өөрийн жагсаалт (мөр бүрт нэг, тоглогчоос олон байх ёстой). Хоосон бол дээрх ангиллаас санамсаргүй."></textarea><button onclick="send({t:'start_who',cat:$('cat').value,custom:$('custom').value})">Эхлүүлэх</button><hr><b>2. Imposter-ыг ол</b><p class="mu">Нэг хүн imposter, сэдвийг мэдэхгүй. 3 тойрог хүн бүр Discord-оор 1 fact хэлнэ, дараа нь нэг л удаа санал өгнө. Imposter хамгийн олон санал авбал хожигдоно, үгүй бол хожно.</p><button onclick="send({t:'start_imp'})">Эхлүүлэх</button></div>`;
+    else h+=`<p class="mu">Хост тоглоом сонгохыг хүлээж байна…</p>`;
+    return h;
+  }
+  return h+(S.game==="who"?whoView():impView());
+}
+const back=()=>isHost()?`<button onclick="send({t:'lobby'})">Лобби руу буцах</button>`:`<p class="mu">Хост лобби руу буцахыг хүлээнэ үү.</p>`;
+function whoView(){
+  if(S.phase==="end")return `<div class="card"><h2>🏁 Тоглоом дууслаа!</h2><div class="row">${S.order.map(i=>chip(P(i),(P(i).failed?"❌ ":"✅ ")+esc(P(i).ident))).join("")}</div></div>${back()}`;
+  const cur=S.order[S.turn];
+  let h=`<h2>${TT[S.cat]||TT.who} · ${S.round}-р тойрог</h2><div class="row">`;
+  S.order.forEach(i=>{const p=P(i);h+=chip(p,p.solved?"✅ "+esc(p.ident):p.failed?"❌ "+esc(p.ident):p.ident===null?"❓ ???":esc(p.ident),i===cur?"on":"")});
+  h+=`</div><div class="card"><div class="big">${esc(P(cur).name)} асуух ээлж${cur===S.me?" (чи)":""}</div><p class="mu">Discord-оор тийм/үгүй асуулт асууж, бусад хариулна. Таавал хост "Зөв таалаа", таагаагүй бол "Алдсан" дарна (карт нь ил болж, тоглоомоос гарна).</p>`;
+  h+=`<button ${cur===S.me||isHost()?"":"disabled"} onclick="send({t:'who_next'})">Дараагийн хүн →</button>`;
+  if(isHost())h+=`<button class="s" onclick="send({t:'who_next',solved:true})">✅ Зөв таалаа</button><button class="s" style="color:var(--bad);border-color:var(--bad)" onclick="send({t:'who_next',failed:true})">❌ Алдсан</button>`;
+  return h+`</div>`;
+}
+function impView(){
+  const me=P(S.me);
+  let h=`<h2>Imposter-ыг ол</h2><div class="row">${S.players.map(p=>chip(p,"",!p.alive?"off":(S.phase==="play"&&p.id===S.order[S.turn]?"on":""))).join("")}</div>`;
+  if(S.phase==="end")return h+`<div class="card"><div class="big">${S.win==="crew"?"🎉 Imposter баригдлаа!":"😈 Imposter яллаа!"}</div><p>Imposter: <b>${esc(P(S.imposter).name)}</b> · Сэдэв: <b>${esc(S.topic)}</b></p><p class="mu">${esc(S.msg)}</p></div>${back()}`;
+  h+=`<div class="card">${S.amImp?`<b class="err">Чи IMPOSTER!</b> Сэдвийг мэдэхгүй. Бусдын хэлсэнээс таамаглаж, өөрийгөө нуу.`:`Сэдэв: <span class="big">${esc(S.topic)}</span>`}</div>`;
+  if(S.msg)h+=`<p class="mu">${esc(S.msg)}</p>`;
+  if(!me.alive)return h+`<p class="mu">Чи хасагдсан. Үзэгчээр үлд.</p>`;
+  if(S.phase==="play"){
+    const cur=S.order[S.turn];
+    h+=`<div class="card"><div class="mu">Тойрог ${S.rnd} · үлдсэн тойрог: ${S.rl}</div><div class="big">${cur===S.me?"Чиний ээлж":esc(P(cur).name)+"-ийн ээлж"}</div><p class="mu">Сэдвийн талаар 1 fact-ийг Discord-оор хэл.</p>`;
+    h+=isHost()?`<button onclick="send({t:'skip'})">Дараагийн хүн →</button>`:`<p class="mu">Ээлж дуусахад хост дараагийн хүн рүү шилжүүлнэ.</p>`;
+    return h+`</div>`;
+  }
+  const vs=S.order.filter(i=>P(i).voted).length;
+  h+=`<div class="card"><div class="big">🗳 Санал өгөх</div><p class="mu">Хэн imposter вэ? (${vs}/${S.order.length} санал өглөө)</p>`;
+  S.order.forEach(i=>{if(i!==S.me)h+=`<button class="pick ${me.myVote===i?"me":""}" onclick="send({t:'vote',id:'${i}'})">${esc(P(i).name)}</button>`});
+  if(isHost())h+=`<button ${vs===S.order.length?"":"disabled"} onclick="send({t:'tally'})">Дүн гаргах</button>`;
+  return h+`</div>`;
+}
+function sendFact(){const v=$("fact").value.trim();if(v)send({t:"fact",text:v})}
+render();
+if(saved.room&&saved.name){/* reconnect only after a join in this tab */}
+</script>
+</body>
+</html>
