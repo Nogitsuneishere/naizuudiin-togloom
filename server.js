@@ -63,7 +63,7 @@ function view(R, pid) {
   return {
     code: R.code, catName: R.catName || '', me: pid, host: R.host, phase: R.phase, game: R.game, players,
     order: R.order, turn: R.turn, round: R.round, rnd: R.rnd, rl: R.rl,
-    facts: R.facts.map(f => ({ ...f, name: nm(R, f.by) })), msg: R.msg, win: R.win,
+    facts: R.facts.map(f => ({ ...f, name: f.name || nm(R, f.by) })), msg: R.msg, win: R.win,
     amImp: imp && R.imposter === pid,
     topic: imp && (R.imposter !== pid || R.phase === 'end') ? R.topic : undefined,
     imposter: imp && R.phase === 'end' ? R.imposter : undefined
@@ -77,6 +77,29 @@ function advanceImp(R) {
   R.turn++;
   if (R.turn >= R.order.length) { R.turn = 0; R.rnd++; R.rl--; if (R.rl <= 0) R.phase = 'vote'; }
 }
+const isLive = (R, id) => { const p = R.players.get(id); return !!(p && p.ws && p.ws.readyState === 1); };
+function removeFromGame(R, id) {
+  const i = R.order.indexOf(id);
+  if (i < 0) return;
+  const name = nm(R, id);
+  const inPlay = R.phase === 'play' || R.phase === 'vote';
+  R.order.splice(i, 1);
+  R.players.forEach(p => { if (p.vote === id) p.vote = ''; });
+  const me = R.players.get(id); if (me) me.vote = '';
+  if (!inPlay) return;
+  if (R.game === 'imp') {
+    if (id === R.imposter) { R.phase = 'end'; R.win = 'crew'; R.msg = name + ' (imposter) тоглоомоос гарсан тул тоглоом дууслаа'; return; }
+    if (R.order.length < 3) { R.phase = 'end'; R.win = 'none'; R.msg = 'Тоглогч хүрэлцэхгүй болсон тул тоглоом дууслаа'; return; }
+    if (i < R.turn) R.turn--;
+    if (R.turn >= R.order.length) { R.turn = 0; if (R.phase === 'play') { R.rnd++; R.rl--; if (R.rl <= 0) R.phase = 'vote'; } }
+  } else if (R.game === 'who') {
+    const fin = x => { const q = R.players.get(x); return q && (q.solved || q.failed); };
+    if (!R.order.length || R.order.every(fin)) { R.phase = 'end'; return; }
+    if (i < R.turn) R.turn--;
+    if (R.turn >= R.order.length) { R.turn = 0; R.round++; }
+    for (let k = 0; k < R.order.length && fin(R.order[R.turn]); k++) { R.turn = (R.turn + 1) % R.order.length; if (R.turn === 0) R.round++; }
+  }
+}
 function clearVotes(R) { R.players.forEach(p => p.vote = ''); }
 
 function handle(R, pid, m) {
@@ -84,7 +107,7 @@ function handle(R, pid, m) {
   switch (m.t) {
     case 'start_who': {
       if (!host || (R.phase !== 'lobby' && R.phase !== 'end')) return;
-      const ids = shuf([...R.players.keys()]);
+      const ids = shuf([...R.players.keys()].filter(id => isLive(R, id)));
       if (ids.length < 2) return 'Хамгийн багадаа 2 хүн хэрэгтэй';
       const cats = cleanCats(m.cats);
       if (!cats.length) return 'Ангилал хоосон байна';
@@ -113,7 +136,7 @@ function handle(R, pid, m) {
     }
     case 'start_imp': {
       if (!host || R.phase !== 'lobby' && R.phase !== 'end') return;
-      const ids = shuf([...R.players.keys()]);
+      const ids = shuf([...R.players.keys()].filter(id => isLive(R, id)));
       if (ids.length < 3) return 'Хамгийн багадаа 3 хүн хэрэгтэй';
       R.players.forEach(p => { p.alive = true; p.vote = ''; p.solved = false; p.failed = false; });
       Object.assign(R, { game: 'imp', phase: 'play', order: ids, turn: 0, rnd: 1, rl: 3, imposter: rnd(ids), topic: rnd(cleanTopics(m.topics).length ? cleanTopics(m.topics) : TOP), facts: [], msg: '', win: '' });
@@ -123,7 +146,7 @@ function handle(R, pid, m) {
       if (R.game !== 'imp' || R.phase !== 'play' || R.order[R.turn] !== pid) return;
       const t = String(m.text || '').trim().slice(0, 140); if (!t) return;
       if (R.facts.filter(f => f.by === pid && f.r === R.rnd).length >= 3) return 'Нэг ээлжинд 3 хүртэл fact бичнэ';
-      R.facts.push({ by: pid, r: R.rnd, t });
+      R.facts.push({ by: pid, r: R.rnd, t, name: P.name });
       break;
     }
     case 'done': {
@@ -156,6 +179,19 @@ function handle(R, pid, m) {
         R.win = 'imp';
         R.msg = top.length !== 1 ? 'Санал тэнцлээ (' + sum + ')' : nm(R, top[0]) + ' хамгийн олон санал авсан боловч imposter биш байлаа (' + sum + ')';
       }
+      break;
+    }
+    case 'spectate': {
+      if (!host || m.id === pid || !R.players.has(m.id)) return;
+      removeFromGame(R, m.id);
+      break;
+    }
+    case 'kick': {
+      if (!host || m.id === pid || !R.players.has(m.id)) return;
+      const t = R.players.get(m.id);
+      removeFromGame(R, m.id);
+      if (t.ws && t.ws.readyState === 1) { try { t.ws.send(JSON.stringify({ t: 'kicked' })); } catch {} }
+      R.players.delete(m.id);
       break;
     }
     case 'transfer': {
