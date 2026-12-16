@@ -18,6 +18,11 @@ main{min-width:0}
 .qr{text-align:center}
 .qr img{width:100%;max-width:280px;height:auto;border-radius:12px;margin:4px 0 8px}
 @media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr);max-width:640px;margin:0 auto}main{order:1}#aL{order:2;justify-self:center;max-width:none}#aR{order:3;justify-self:stretch;max-width:none}}
+.sw{width:52px;height:30px;border-radius:15px;background:#c9ccd1;border:0;padding:0;position:relative;cursor:pointer;margin:4px 6px 4px 6px;vertical-align:middle;transition:background .2s;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .2s}
+.sw.on{background:#35c40d}.sw.on i{left:25px}
+.swrap{display:inline-flex;align-items:center;vertical-align:middle;gap:4px}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--bd)}
 .dname{font-weight:800;letter-spacing:.5px;line-height:1.25;margin:2px 0 6px}
 .dlink{color:var(--ac);font-weight:600;word-break:break-all}
 .pick.sel{outline:3px solid var(--ac);outline-offset:1px}
@@ -93,10 +98,11 @@ function startImp(){const w=CATS&&CATS.find(c=>c.id==="what");send({t:"start_imp
 function addName(){const v=$("nn").value.trim().slice(0,40),c=CATS[ci];if(!v||!c)return;if(!c.items.includes(v))c.items.push(v);$("nn").value="";saveC();render()}
 function rmName(i){CATS[ci].items.splice(i,1);saveC();render()}
 function newCat(){const v=$("nc").value.trim().slice(0,30);if(!v)return;CATS.push({name:v,items:[]});ci=CATS.length-1;$("nc").value="";saveC();render()}
+function toggleCat(){const c=CATS[ci];if(!c)return;c.on=c.on===false;saveC();render()}
 function delCat(){if(!confirm("Энэ ангиллыг устгах уу?"))return;CATS.splice(ci,1);ci=0;saveC();render()}
 function startWho(){
-  const ne=CATS.filter(c=>c.items.length);
-  if(!ne.length){err="Ангилал хоосон байна";return render()}
+  const ne=CATS.filter(c=>c.items.length&&c.on!==false);
+  if(!ne.length){err="Идэвхтэй ангилал алга. Ангилал засах хэсэгт идэвхжүүлнэ үү";return render()}
   let sel=$("sel").value;
   if(sel!=="random"){const k=ne.indexOf(CATS[+sel]);sel=k<0?"random":String(k)}
   send({t:"start_who",sel,cats:ne});
@@ -105,7 +111,7 @@ function editor(){
   if(!CATS)return "";
   if(ci>=CATS.length)ci=0;
   const c=CATS[ci];
-  return `<div class="card"><h2>✏️ Ангилал засах</h2><p class="mu">Өөрчлөлт таны browser-т хадгалагдана.</p><select id="ec" onchange="ci=+this.value;render()">${CATS.map((x,i)=>`<option value="${i}"${i===ci?" selected":""}>${esc(x.name)} (${x.items.length})</option>`).join("")}</select>${c?`<div class="row" style="margin:8px 0">${c.items.map((n,i)=>`<span class="chip">${esc(n)} <a style="cursor:pointer;color:var(--bad);font-weight:700" onclick="rmName(${i})">✕</a></span>`).join("")||'<span class="mu">Хоосон</span>'}</div><input id="nn" placeholder="Шинэ нэр нэмэх" maxlength="40" onkeydown="if(event.key==='Enter')addName()"><button onclick="addName()">Нэмэх</button><button class="s" onclick="delCat()">🗑 Ангилал устгах</button>`:""}<hr><input id="nc" placeholder="Шинэ ангиллын нэр" maxlength="30" onkeydown="if(event.key==='Enter')newCat()"><button onclick="newCat()">➕ Нэр өгч хадгалах</button></div>`;
+  return `<div class="card"><h2>✏️ Ангилал засах</h2><p class="mu">Өөрчлөлт таны browser-т хадгалагдана.</p><select id="ec" onchange="ci=+this.value;render()">${CATS.map((x,i)=>`<option value="${i}"${i===ci?" selected":""}>${x.on===false?"⚪":"🟢"} ${esc(x.name)} (${x.items.length})</option>`).join("")}</select>${c?`<div class="row" style="margin:8px 0">${c.items.map((n,i)=>`<span class="chip">${esc(n)} <a style="cursor:pointer;color:var(--bad);font-weight:700" onclick="rmName(${i})">✕</a></span>`).join("")||'<span class="mu">Хоосон</span>'}</div><input id="nn" placeholder="Шинэ нэр нэмэх" maxlength="40" onkeydown="if(event.key==='Enter')addName()"><button onclick="addName()">Нэмэх</button><button class="s" onclick="delCat()">🗑 Ангилал устгах</button><span class="swrap"><button class="sw ${c.on===false?"":"on"}" onclick="toggleCat()" aria-label="Идэвхжүүлэх"><i></i></button><span class="mu">${c.on===false?"Идэвхгүй":"Идэвхтэй"}</span></span>`:""}<hr><input id="nc" placeholder="Шинэ ангиллын нэр" maxlength="30" onkeydown="if(event.key==='Enter')newCat()"><button onclick="newCat()">➕ Нэр өгч хадгалах</button></div>`;
 }
 try{saved=JSON.parse(localStorage.getItem("pg")||"{}")}catch(e){}
 if(!saved.pid)saved.pid="u"+Math.random().toString(36).slice(2,12);
@@ -119,6 +125,7 @@ function connect(create){
     if(m.t==="state"){S=m.s;err=""}
     else if(m.t==="err"){err=m.e;if(!S){saved.room="";}}
     else if(m.t==="joined"){saved.room=m.code;saved.last=m.code;if(m.pid)saved.pid=m.pid;store()}
+    else if(m.t==="kicked"){try{ws.onclose=null;ws.close()}catch(e){}S=null;saved.room="";saved.last="";store();err="Хост таныг өрөөнөөс хаслаа"}
     else if(m.t==="lists"){DEF=m.data;if(!CATS){CATS=initCats();saveC()}}
     render()};
   ws.onclose=()=>{if(S){setTimeout(()=>connect(false),1500)}};
@@ -160,6 +167,8 @@ function asideR(){
     const sp=S.players.filter(p=>!S.order.includes(p.id));
     h+=`<div class="card"><h2 style="margin-top:0">👀 Үзэгч</h2>${sp.length?`<div class="row">${sp.map(p=>chip(p)).join("")}</div>`:'<p class="mu" style="margin:0">Үзэгч алга</p>'}</div>`;
   }
+  const gone=S.players.filter(p=>!p.online&&p.id!==S.me),inGame=S.phase!=="lobby"&&S.phase!=="end";
+  if(isHost()&&gone.length)h+=`<div class="card"><h2 style="margin-top:0">🔴 Гарсан тоглогч</h2>${gone.map(p=>`<div class="mrow"><b>${esc(p.name)}</b><div><button class="s" ${inGame&&S.order.includes(p.id)?"":"disabled"} onclick="send({t:'spectate',id:'${p.id}'})">👀 Үзэгч</button><button class="s" style="color:var(--bad);border-color:var(--bad)" onclick="if(confirm('Энэ тоглогчийг өрөөнөөс хасах уу?'))send({t:'kick',id:'${p.id}'})">🚫 Хасах</button></div></div>`).join("")}</div>`;
   if(isHost()&&S.players.length>1)h+=`<div class="card"><h2 style="margin-top:0">👑 Хост шилжүүлэх</h2><select id="hs">${S.players.filter(p=>p.id!==S.me).map(p=>`<option value="${p.id}">${esc(p.name)}${p.online?"":" 💤"}</option>`).join("")}</select><button class="s" onclick="send({t:'transfer',id:$('hs').value})">Шилжүүлэх</button></div>`;
   return h;
 }
@@ -169,7 +178,7 @@ function mainView(){
   let h=`<div class="row" style="justify-content:space-between;align-items:center"><span class="mu">Өрөөний дугаар: <b class="big">${esc(S.code)}</b> · ${S.players.length} тоглогч</span><button class="s" onclick="leave()">← Гарах</button></div>${E}`;
   if(S.phase==="lobby"){
     h+=`<div class="card"><h2>Лобби</h2><div class="row">${S.players.map(p=>chip(p)).join("")}</div></div>`;
-    if(isHost())h+=`<div class="card"><h2>Тоглоом сонгох</h2><b>1. Би хэн бэ?</b><select id="sel"><option value="random">🎲 Санамсаргүй ангилал</option>${(CATS||[]).map((x,i)=>x.items.length?`<option value="${i}">${esc(x.name)} (${x.items.length})</option>`:"").join("")}</select><button onclick="startWho()">Эхлэх</button><hr><b>2. Imposter-ыг ол</b><br><button onclick="startImp()">Эхлэх</button></div>`+editor();
+    if(isHost())h+=`<div class="card"><h2>Тоглоом сонгох</h2><b>1. Би хэн бэ?</b><select id="sel"><option value="random">🎲 Санамсаргүй (идэвхтэй ангиллаас)</option>${(CATS||[]).map((x,i)=>x.items.length&&x.on!==false?`<option value="${i}">${esc(x.name)} (${x.items.length})</option>`:"").join("")}</select><button onclick="startWho()">Эхлэх</button><hr><b>2. Imposter-ыг ол</b><br><button onclick="startImp()">Эхлэх</button></div>`+editor();
     else h+=`<p class="mu">Хост тоглоом сонгохыг хүлээж байна…</p>`;
     return h;
   }
@@ -206,32 +215,33 @@ function whoView(){
 }
 function impView(){
   const me=P(S.me);
+  const F=`<div class="card"><b>📝 Fact-ууд</b>${S.facts.length?S.facts.map(x=>`<div class="fact"><span class="mu">${x.r}-р тойрог · ${esc(x.name)}:</span> ${esc(x.t)}</div>`).join(""):`<p class="mu">Одоохондоо бичсэн fact алга</p>`}</div>`;
   let h=`<h2>Imposter-ыг ол</h2><div class="row">${S.players.filter(p=>S.order.includes(p.id)).map(p=>chip(p,"",S.phase==="play"&&p.id===S.order[S.turn]?"on":"")).join("")}</div>`;
   if(S.phase==="end"){
     const ip=P(S.imposter),crew=S.players.filter(p=>p.id!==S.imposter).map(p=>p.name);
-    const top=S.win==="crew"?winCard("","🏆","Баяр хүргэе!","Crew ялалаа, imposter баригдлаа 🎉",crew):winCard("imp","😈","Баяр хүргэе!","Imposter ялалаа, хэн ч барьж чадсангүй 🥳",[ip.name]);
-    return h+top+`<div class="card"><p>Imposter: <b>${esc(ip.name)}</b> · Сэдэв: <b>${esc(S.topic)}</b></p><p class="mu">${esc(S.msg)}</p></div>${back()}`;
+    const top=S.win==="none"?`<div class="card"><div class="big">🏁 Тоглоом дууслаа</div></div>`:S.win==="crew"?winCard("","🏆","Баяр хүргэе!","Crew ялалаа, imposter баригдлаа 🎉",crew):winCard("imp","😈","Баяр хүргэе!","Imposter ялалаа, хэн ч барьж чадсангүй 🥳",[ip.name]);
+    return h+top+`<div class="card"><p>Imposter: <b>${esc(ip.name)}</b> · Сэдэв: <b>${esc(S.topic)}</b></p><p class="mu">${esc(S.msg)}</p></div>${back()}${F}`;
   }
   h+=`<div class="card">${S.amImp?`<b class="err">Чи IMPOSTER!</b> Сэдвийг мэдэхгүй. Бусдын хэлсэнээс таамаглаж, өөрийгөө нуу.`:`Сэдэв: <span class="big">${esc(S.topic)}</span>`}</div>`;
   if(S.msg)h+=`<p class="mu">${esc(S.msg)}</p>`;
-  h+=`<div class="card"><b>Fact-ууд</b>${S.facts.length?S.facts.map(x=>`<div class="fact"><span class="mu">${x.r}-р тойрог · ${esc(x.name)}:</span> ${esc(x.t)}</div>`).join(""):`<p class="mu">Одоохондоо бичсэн fact алга</p>`}</div>`;
-  if(!S.order.includes(S.me))return h;
-  if(!me.alive)return h+`<p class="mu">Чи хасагдсан. Үзэгчээр үлд.</p>`;
+  if(!S.order.includes(S.me))return h+F;
+  if(!me.alive)return h+`<p class="mu">Чи хасагдсан. Үзэгчээр үлд.</p>`+F;
   if(S.phase==="play"){
     const cur=S.order[S.turn];
     h+=`<div class="card"><div class="mu">Тойрог ${S.rnd} · үлдсэн тойрог: ${S.rl}</div><div class="big">${cur===S.me?"Чиний ээлж":esc(P(cur).name)+"-ийн ээлж"}</div><p class="mu">Сэдвийн талаар 1 fact-ийг Discord-оор хэл, эсвэл хүсвэл доор бич (заавал биш).</p>`;
-    if(cur===S.me)h+=`<input id="fact" placeholder="Fact бичих (заавал биш)" maxlength="140" onkeydown="if(event.key==='Enter')sendFact()"><button class="s" onclick="sendFact()">Илгээх</button><button onclick="send({t:'done'})">✅ Дуусгах</button>`;
+    if(cur===S.me)h+=`<input id="fact" placeholder="Fact бичих (заавал биш)" maxlength="140" onkeydown="if(event.key==='Enter')sendFact()"><button class="s" onclick="sendFact()">Илгээх</button><button onclick="finishTurn()">✅ Дуусгах</button>`;
     else if(isHost())h+=`<button onclick="send({t:'done'})">Дараагийн хүн →</button>`;
     else h+=`<p class="mu">Тоглогч дуусгахад дараагийн хүн рүү шилжинэ.</p>`;
-    return h+`</div>`;
+    return h+`</div>`+F;
   }
   const vs=S.order.filter(i=>P(i).voted).length;
   h+=`<div class="card"><div class="big">🗳 Санал өгөх</div><p class="mu">Хэн imposter вэ? (${vs}/${S.order.length} санал өглөө)</p>`;
   S.order.forEach(i=>{if(i!==S.me)h+=`<button class="s pick ${votePick===i?"sel":""}" onclick="votePick='${i}';render()">${esc(P(i).name)}${me.myVote===i?" ✔ (таны санал)":""}</button>`});
   h+=`<button ${votePick&&votePick!==me.myVote?"":"disabled"} onclick="send({t:'vote',id:votePick})">✅ Санал өгөх${votePick?": "+esc(P(votePick).name):""}</button>`;
   if(isHost())h+=`<button ${vs===S.order.length?"":"disabled"} onclick="send({t:'tally'})">Дүн гаргах</button>`;
-  return h+`</div>`;
+  return h+`</div>`+F;
 }
+function finishTurn(){const e=$("fact"),v=e&&e.value.trim();if(v){send({t:"fact",text:v});e.value=""}send({t:"done"})}
 function sendFact(){const e=$("fact"),v=e.value.trim();if(v){send({t:"fact",text:v});e.value=""}}
 try{localStorage.removeItem("pgbg")}catch(e){}
 {const qp=(new URLSearchParams(location.search).get("room")||"").toUpperCase().slice(0,8);
